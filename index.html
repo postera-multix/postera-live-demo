@@ -98,12 +98,13 @@ canvas#cv{max-width:none;max-height:none;flex:none}
   <label for="sz">Ukuran poster</label><select id="sz"><option value="a4">A4 potret (900 x 1273)</option><option value="story">Story 9:16 (900 x 1600)</option></select></fieldset>
  <fieldset><legend>Isi poster</legend>
   <label for="judul">Judul</label><input type="text" id="judul" value="Pekan Kreatif Multimedia">
-  <label for="sub">Subjudul</label><input type="text" id="sub" value="Workshop poster, foto, dan audio">
+  <label for="sub">Subjudul</label><input type="text" id="sub" value="Workshop poster, foto, dan video">
   <label for="desc">Deskripsi</label><textarea id="desc">Belajar membuat konten digital bersama dosen dan mahasiswa Informatika.</textarea>
-  <label for="tgl">Tanggal dan waktu</label><input type="text" id="tgl" value="Sabtu, 14 November 2026, 09.00 WIB">
+  <label for="tgl">Tanggal dan waktu</label><input type="text" id="tgl" value="Sabtu, 9 Januari 2027, 09.00 WIB">
   <label for="lok">Lokasi atau kontak</label><input type="text" id="lok" value="Gedung Fakultas Informatika">
   <label for="extra">Teks tambahan (opsional, bisa digeser)</label><input type="text" id="extra" placeholder="Contoh: GRATIS, Pendaftaran dibuka">
   <label for="es">Ukuran teks tambahan</label><input type="range" id="es" min="20" max="64" value="30">
+  <p id="cut" class="hint" role="status" style="color:var(--bad);font-weight:700"></p>
  </fieldset>
  <fieldset><legend>Gambar utama</legend>
   <input type="file" id="file" accept="image/*" aria-label="Unggah gambar utama">
@@ -202,7 +203,7 @@ function lines(t,w,size,wt,fam=FAM){ctx.font=`${wt} ${size}px ${fam}`;const L=[]
 function txt(id,t,x,y,w,size,wt,col,al='left',max=3,lh=1.15,fit=false){
  if(!t||!t.trim())return y;
  if(fit)size=fitS(t,w,size,max,wt);
- const L=lines(t,w,size,wt).slice(0,max),o=off[id]||{x:0,y:0},hh=L.length*size*lh;
+ const A=lines(t,w,size,wt),L=A.slice(0,max),o=off[id]||{x:0,y:0};if(A.length>max)cut.add(ELS[id]);const hh=L.length*size*lh;
  ctx.font=`${wt} ${size}px ${FAM}`;ctx.fillStyle=col;ctx.textAlign=al;ctx.textBaseline='top';
  const ax=(al=='center'?x+w/2:al=='right'?x+w:x)+o.x;L.forEach((ln,i)=>ctx.fillText(ln,ax,y+o.y+i*size*lh));
  boxes.push({id,x:x+o.x,y:y+o.y,w,h:hh});return y+hh}
@@ -317,10 +318,11 @@ function deco(s,exp){const tt=exp&&!recOn?1.2:TT,h=hsh(tpl),c=i=>GZ[(h+i)%GZ.len
  if(!grain)mkGrain();ctx.save();ctx.fillStyle=grain;ctx.fillRect(0,0,W,H);ctx.restore()}
 
 function drawLogo(){}
-function draw(exp){FAM=`"${$('font').value}",system-ui,sans-serif`;if(cv.height!==H)cv.height=H;if(fitH!==H){fitH=H;fit()}ctx.clearRect(0,0,W,H);boxes=[];PI=null;
+const cut=new Set();
+function draw(exp){FAM=`"${$('font').value}",system-ui,sans-serif`;if(cv.height!==H)cv.height=H;if(fitH!==H){fitH=H;fit()}ctx.clearRect(0,0,W,H);boxes=[];cut.clear();PI=null;
  const s=S();T[tpl](s);if($('gz').checked)deco(s,exp);drawLogo();txt('extra',s.e,64,28,772,s.es,700,s.a,'left',2);items.forEach(drawItem);
  if(!exp&&!recOn){const it=getIt();if(it)outline(it);else{const b=boxes.find(x=>x.id===sel);if(b){ctx.save();ctx.setLineDash([10,8]);ctx.strokeStyle='#7c4dff';ctx.lineWidth=4;ctx.strokeRect(b.x-8,b.y-6,b.w+16,b.h+12);ctx.restore()}}}
- ctr()}
+ $('cut').textContent=cut.size?'Teks terpotong di poster: '+[...cut].join(', ')+'. Persingkat teksnya.':'';ctr()}
 let rq=0;const req=()=>{if(rq)return;rq=requestAnimationFrame(()=>{rq=0;draw()})};
 async function redraw(){try{await document.fonts.load(`700 40px "${$('font').value}"`)}catch(e){}draw();est()}
 
@@ -468,7 +470,7 @@ document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>out(b.dataset.f))
 Promise.all(FONTS.map(f=>document.fonts.load(`700 40px "${f}"`).catch(()=>0))).then(redraw);
 // Animasi: loop pratinjau + rekam video
 const rmq=matchMedia('(prefers-reduced-motion:reduce)');let lf=0;
-function loop(t){requestAnimationFrame(loop);if(document.hidden||drag||(rmq.matches&&!recOn)||(!$('an').checked&&!recOn)||!$('gz').checked||t-lf<40)return;lf=t;TT=t/1000;draw()}
+function loop(t){requestAnimationFrame(loop);if(document.hidden||drag||(rmq.matches&&!recOn)||(!$('an').checked&&!recOn)||(!$('gz').checked&&!recOn)||t-lf<40)return;lf=t;TT=t/1000;draw()}
 requestAnimationFrame(loop);
 $('gz').onchange=()=>{draw();est();cmt()};
 async function rec(){if(!window.MediaRecorder||!cv.captureStream){msg('Browser ini belum mendukung rekam video.');return}
@@ -552,7 +554,7 @@ async function initAuto(){hist=[snap()];hi=0;updUR();let a=null;
  restore(a.s);hist=[snap()];hi=0;updUR();idbPrune(new Set(ids.filter(i=>IM[i])));
  msg(ids.some(i=>!IM[i])?'Pekerjaan terakhir dipulihkan. Unggah ulang gambar yang hilang.':'Pekerjaan terakhir dipulihkan.')}
 syncPz();initAuto();
-
+               
 </script>
 </body>
 </html>
