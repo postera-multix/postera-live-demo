@@ -32,7 +32,7 @@ fieldset:nth-of-type(4n+2) legend{background:var(--lime);transform:rotate(1deg)}
 fieldset:nth-of-type(4n+3) legend{background:var(--cy)}
 fieldset:nth-of-type(4n+4) legend{background:var(--pink);transform:rotate(1deg)}
 label{display:block;font-size:13px;font-weight:700;margin:9px 0 3px}
-input[type=text],textarea,select{width:100%;padding:8px 10px;border:2.5px solid var(--ink);border-radius:8px;background:var(--panel);color:var(--ink);box-shadow:none}
+input[type=text],input[type=password],textarea,select{width:100%;padding:8px 10px;border:2.5px solid var(--ink);border-radius:8px;background:var(--panel);color:var(--ink);box-shadow:none}
 select{box-shadow:none;min-height:0}
 textarea{resize:vertical;min-height:62px}
 input[type=range]{width:100%;accent-color:var(--vio)}
@@ -164,6 +164,7 @@ canvas#cv{max-width:none;max-height:none;flex:none}
   <label for="wm">Watermark (kosongkan jika tidak perlu)</label><input type="text" id="wm" maxlength="40" placeholder="Contoh: © MULTIX">
  </fieldset>
  <fieldset><legend>Proyek</legend>
+  <label for="pw">Kata sandi proyek (opsional, min. 8 karakter)</label><input type="password" id="pw" autocomplete="new-password">
   <div class="g2"><button id="sp">Simpan proyek</button><button id="lpb">Buka proyek</button></div>
   <input type="file" id="lp" accept="application/json" hidden>
   <p id="as" class="hint" role="status">Simpan otomatis aktif: pekerjaan tersimpan di browser ini.</p>
@@ -452,8 +453,17 @@ async function out(f,share){await redraw();draw(true);const q=$('q').value/100;l
 
 // Simpan dan buka proyek
 const sha=async t=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t))),x=>x.toString(16).padStart(2,'0')).join('');
-async function saveProj(){const d={tpl,pz,gr:$('gr').checked,ft:$('ft').checked,off,items:items.filter(i=>i.t!='image'),uid,cnt,f:{}};FIELDS.forEach(i=>d.f[i]=$(i).value);const h=await sha(JSON.stringify(d));save(new Blob([JSON.stringify({...d,sha256:h})],{type:'application/json'}),'postera-proyek.json');msg('Proyek disimpan.')}
-function loadProj(f){const r=new FileReader();r.onload=async()=>{try{const{sha256,...d}=JSON.parse(r.result);if(sha256&&sha256!==await sha(JSON.stringify(d))){msg('Ditolak: isi file proyek sudah berubah (hash tidak cocok).');return}FIELDS.forEach(i=>{if(d.f&&d.f[i]!=null)$(i).value=d.f[i]});$('gr').checked=!!d.gr;$('ft').checked=!!d.ft;off=d.off||{};pz=d.pz&&typeof d.pz.z=='number'?{z:d.pz.z,x:d.pz.x||0,y:d.pz.y||0}:{z:1,x:0,y:0};syncPz();items=d.items||[];uid=d.uid||0;cnt=d.cnt||{};sel='judul';refreshEl();syncCtl();if(TPL[d.tpl])setTpl(d.tpl,true);setSize();msg(sha256?'Proyek dibuka, hash cocok. Unggah ulang gambar dan logo jika perlu.':'Proyek dibuka tanpa pemeriksaan: file tidak memiliki hash.');redraw();commit()}catch(e){msg('File proyek tidak valid.')}};r.readAsText(f)}
+async function saveProj(){const d={tpl,pz,gr:$('gr').checked,ft:$('ft').checked,off,items:items.filter(i=>i.t!='image'),uid,cnt,f:{}};FIELDS.forEach(i=>d.f[i]=$(i).value);const h=await sha(JSON.stringify(d)),pw=$('pw').value;let out=JSON.stringify({...d,sha256:h});
+ if(pw){if(pw.length<8){msg('Kata sandi minimal 8 karakter.');return}out=await lockProj(out,pw)}
+ save(new Blob([out],{type:'application/json'}),'postera-proyek.json');msg(pw?'Proyek disimpan dengan kata sandi.':'Proyek disimpan tanpa kata sandi.')}
+// Kunci file proyek diturunkan dari kata sandi (PBKDF2), isinya dienkripsi AES-GCM
+const pwKey=async(pw,salt)=>crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+async function lockProj(t,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),c=await crypto.subtle.encrypt({name:'AES-GCM',iv},await pwKey(pw,salt),new TextEncoder().encode(t));return JSON.stringify({enc:1,salt:b64(salt),iv:b64(iv),c:b64(new Uint8Array(c))})}
+async function unlockProj(o,pw){return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(o.iv)},await pwKey(pw,ub64(o.salt)),ub64(o.c)))}
+function loadProj(f){const r=new FileReader();r.onload=async()=>{try{let o=JSON.parse(r.result);
+ if(o.enc){const pw=$('pw').value;if(!pw){msg('File ini terkunci. Isi kata sandi, lalu buka lagi.');return}
+  try{o=JSON.parse(await unlockProj(o,pw))}catch(e){msg('Kata sandi salah atau file rusak.');return}}
+ const{sha256,...d}=o;if(sha256&&sha256!==await sha(JSON.stringify(d))){msg('Ditolak: isi file proyek sudah berubah (hash tidak cocok).');return}FIELDS.forEach(i=>{if(d.f&&d.f[i]!=null)$(i).value=d.f[i]});$('gr').checked=!!d.gr;$('ft').checked=!!d.ft;off=d.off||{};pz=d.pz&&typeof d.pz.z=='number'?{z:d.pz.z,x:d.pz.x||0,y:d.pz.y||0}:{z:1,x:0,y:0};syncPz();items=d.items||[];uid=d.uid||0;cnt=d.cnt||{};sel='judul';refreshEl();syncCtl();if(TPL[d.tpl])setTpl(d.tpl,true);setSize();msg(sha256?'Proyek dibuka, hash cocok. Unggah ulang gambar dan logo jika perlu.':'Proyek dibuka tanpa pemeriksaan: file tidak memiliki hash.');redraw();commit()}catch(e){msg('File proyek tidak valid.')}};r.readAsText(f)}
 function setSize(){H=$('sz').value=='story'?1600:1273}
 function setTpl(k,quiet){tpl=k;if(!quiet)setCol(k);$('tpls').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.k==k));if(!quiet)redraw()}
 function loadImg(f,cb){if(!f)return;const im=new Image();im.onload=()=>{im._blob=f;idbPut(iid(im),f);cb(im)};im.onerror=()=>msg('File tidak bisa dibaca sebagai gambar.');im.src=URL.createObjectURL(f)}
@@ -518,8 +528,14 @@ function setZoom(z){pz.z=clamp(z,1,4);clampPz();syncPz();req();cmt()}
 // ---- Registri gambar (untuk undo/redo dan simpan otomatis) ----
 const IM={};let imgSeq=0;const iid=im=>{if(!im)return null;if(!im._id){im._id=++imgSeq;IM[im._id]=im}return im._id};
 let _db=null;const db=()=>_db||(_db=new Promise((ok,no)=>{const r=indexedDB.open('postera',1);r.onupgradeneeded=()=>r.result.createObjectStore('img');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}));
-const idbPut=(k,b)=>db().then(d=>d.transaction('img','readwrite').objectStore('img').put(b,k)).catch(()=>{});
-const idbAll=()=>db().then(d=>new Promise((ok,no)=>{const t=d.transaction('img'),s=t.objectStore('img'),k=s.getAllKeys(),v=s.getAll();t.oncomplete=()=>ok(k.result.map((x,i)=>[x,v.result[i]]));t.onerror=()=>no(t.error)}));
+// Gambar dienkripsi AES-GCM sebelum disimpan di IndexedDB
+const idbPut=async(k,b)=>{try{const iv=crypto.getRandomValues(new Uint8Array(12)),c=await crypto.subtle.encrypt({name:'AES-GCM',iv},await getKey(),await b.arrayBuffer());
+ (await db()).transaction('img','readwrite').objectStore('img').put({iv,c,type:b.type},k)}catch(e){}};
+const idbRaw=()=>db().then(d=>new Promise((ok,no)=>{const t=d.transaction('img'),s=t.objectStore('img'),k=s.getAllKeys(),v=s.getAll();t.oncomplete=()=>ok(k.result.map((x,i)=>[x,v.result[i]]));t.onerror=()=>no(t.error)}));
+// Dekripsi saat dibaca; gambar lama yang belum terenkripsi langsung dienkripsi
+const idbAll=async()=>(await Promise.all((await idbRaw()).map(async([k,v])=>{try{
+ if(v instanceof Blob){await idbPut(k,v);return[k,v]}
+ return[k,new Blob([await crypto.subtle.decrypt({name:'AES-GCM',iv:v.iv},await getKey(),v.c)],{type:v.type})]}catch(e){return null}}))).filter(Boolean);
 const idbPrune=keep=>db().then(d=>{const s=d.transaction('img','readwrite').objectStore('img');s.getAllKeys().onsuccess=e=>e.target.result.forEach(k=>{if(!keep.has(k))s.delete(k)})}).catch(()=>{});
 
 // ---- Undo / redo ----
