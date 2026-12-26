@@ -160,6 +160,8 @@ canvas#cv{max-width:none;max-height:none;flex:none}
   <p id="est" class="hint"></p>
   <button id="vid" class="pri" style="width:100%;margin-bottom:8px">Rekam video animasi (WebM, 5 detik)</button>
   <div class="g3"><button class="pri" data-f="png">PNG</button><button class="pri" data-f="jpg">JPG</button><button class="pri" data-f="pdf">PDF</button></div>
+  <button id="share" style="width:100%;margin-top:8px">Bagikan poster (JPG)</button>
+  <label for="wm">Watermark (kosongkan jika tidak perlu)</label><input type="text" id="wm" maxlength="40" placeholder="Contoh: © MULTIX">
  </fieldset>
  <fieldset><legend>Proyek</legend>
   <div class="g2"><button id="sp">Simpan proyek</button><button id="lpb">Buka proyek</button></div>
@@ -180,7 +182,7 @@ const setCol=k=>{const c=TPAL[k];if(c){$('c1').value=c[0];$('c2').value=c[1];$('
 const TKIND={tipo:1,blok:1,stabilo:1,kutipan:1,undangan:1,kartu:1};
 const ELS={judul:'Judul',sub:'Subjudul',desc:'Deskripsi',tgl:'Tanggal dan waktu',lok:'Lokasi atau kontak',extra:'Teks tambahan'};
 const PAL=[['Tengah malam','#151a33','#ffd23f','#ffffff'],['Laut','#0b3d4a','#ff7a59','#f4fbff'],['Matcha','#1e3a2b','#d8f25b','#f6fff0'],['Ungu','#2a1458','#ff8fd1','#ffffff'],['Senja','#3b0d2e','#ff9f1c','#fff4e0'],['Monokrom','#111111','#e63946','#f5f5f5'],['Y2K','#3a0ca3','#c6ff00','#ffffff'],['Bubblegum','#ffd6e8','#ff2e7e','#14001f'],['Cyber','#0b0630','#00e5ff','#ffffff']];
-const FIELDS=['judul','sub','desc','tgl','lok','extra','es','c1','c2','c3','font','br','ct','sa','bl','q','sz'];
+const FIELDS=['judul','sub','desc','tgl','lok','extra','es','c1','c2','c3','font','br','ct','sa','bl','q','sz','wm'];
 const S=()=>({j:$('judul').value,s:$('sub').value,d:$('desc').value,t:$('tgl').value,l:$('lok').value,e:$('extra').value,es:+$('es').value,p:$('c1').value,a:$('c2').value,x:$('c3').value,
  fl:`brightness(${$('br').value}%) contrast(${$('ct').value}%) saturate(${$('sa').value}%) grayscale(${$('gr').checked?100:0}%) blur(${$('bl').value}px)`});
 
@@ -319,8 +321,9 @@ function deco(s,exp){const tt=exp&&!recOn?1.2:TT,h=hsh(tpl),c=i=>GZ[(h+i)%GZ.len
 
 function drawLogo(){}
 const cut=new Set();
+function watermark(){const t=$('wm').value.trim();if(!t)return;ctx.save();ctx.globalAlpha=.55;ctx.font=`700 26px ${FAM}`;ctx.textAlign='right';ctx.textBaseline='bottom';ctx.lineWidth=4;ctx.strokeStyle='#000';ctx.fillStyle='#fff';ctx.strokeText(t,W-24,H-52,W-48);ctx.fillText(t,W-24,H-52,W-48);ctx.restore()}
 function draw(exp){FAM=`"${$('font').value}",system-ui,sans-serif`;if(cv.height!==H)cv.height=H;if(fitH!==H){fitH=H;fit()}ctx.clearRect(0,0,W,H);boxes=[];cut.clear();PI=null;
- const s=S();T[tpl](s);if($('gz').checked)deco(s,exp);drawLogo();txt('extra',s.e,64,28,772,s.es,700,s.a,'left',2);items.forEach(drawItem);
+ const s=S();T[tpl](s);if($('gz').checked)deco(s,exp);drawLogo();txt('extra',s.e,64,28,772,s.es,700,s.a,'left',2);items.forEach(drawItem);watermark();
  if(!exp&&!recOn){const it=getIt();if(it)outline(it);else{const b=boxes.find(x=>x.id===sel);if(b){ctx.save();ctx.setLineDash([10,8]);ctx.strokeStyle='#7c4dff';ctx.lineWidth=4;ctx.strokeRect(b.x-8,b.y-6,b.w+16,b.h+12);ctx.restore()}}}
  $('cut').textContent=cut.size?'Teks terpotong di poster: '+[...cut].join(', ')+'. Persingkat teksnya.':'';ctr()}
 let rq=0;const req=()=>{if(rq)return;rq=requestAnimationFrame(()=>{rq=0;draw()})};
@@ -441,13 +444,16 @@ async function pdf(q){const jb=await new Promise(r=>cv.toBlob(r,'image/jpeg',q))
  const c=`q 595 0 0 ${PH} 0 0 cm /Im Do Q`;ob(5,`<</Length ${c.length}>>\nstream\n${c}\nendstream`);
  const x=n;add('xref\n0 6\n0000000000 65535 f \n');for(let i=1;i<6;i++)add(String(o[i]).padStart(10,'0')+' 00000 n \n');
  add(`trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);return new Blob(P,{type:'application/pdf'})}
-async function out(f){await redraw();draw(true);const q=$('q').value/100;let b;
+async function out(f,share){await redraw();draw(true);const q=$('q').value/100;let b;
  if(f=='png')b=await new Promise(r=>cv.toBlob(r,'image/png'));else if(f=='jpg')b=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));else b=await pdf(q);
- draw();const nm='postera-'+($('judul').value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'poster')+'.'+f;save(b,nm);msg(`Tersimpan: ${nm} (${kb(b.size)})`)}
+ draw();const nm='postera-'+($('judul').value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'poster')+'.'+f;
+ if(share){const file=new File([b],nm,{type:b.type});if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:$('judul').value})}catch(e){if(e.name!='AbortError'){save(b,nm);msg('Gagal membagikan, poster diunduh.')}}return}save(b,nm);msg('Browser ini belum mendukung berbagi file, poster diunduh.');return}
+ save(b,nm);msg(`Tersimpan: ${nm} (${kb(b.size)})`)}
 
 // Simpan dan buka proyek
-function saveProj(){const d={tpl,pz,gr:$('gr').checked,ft:$('ft').checked,off,items:items.filter(i=>i.t!='image'),uid,cnt,f:{}};FIELDS.forEach(i=>d.f[i]=$(i).value);save(new Blob([JSON.stringify(d)],{type:'application/json'}),'postera-proyek.json');msg('Proyek disimpan.')}
-function loadProj(f){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);FIELDS.forEach(i=>{if(d.f&&d.f[i]!=null)$(i).value=d.f[i]});$('gr').checked=!!d.gr;$('ft').checked=!!d.ft;off=d.off||{};pz=d.pz&&typeof d.pz.z=='number'?{z:d.pz.z,x:d.pz.x||0,y:d.pz.y||0}:{z:1,x:0,y:0};syncPz();items=d.items||[];uid=d.uid||0;cnt=d.cnt||{};sel='judul';refreshEl();syncCtl();if(TPL[d.tpl])setTpl(d.tpl,true);setSize();msg('Proyek dibuka. Unggah ulang gambar dan logo jika perlu.');redraw();commit()}catch(e){msg('File proyek tidak valid.')}};r.readAsText(f)}
+const sha=async t=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t))),x=>x.toString(16).padStart(2,'0')).join('');
+async function saveProj(){const d={tpl,pz,gr:$('gr').checked,ft:$('ft').checked,off,items:items.filter(i=>i.t!='image'),uid,cnt,f:{}};FIELDS.forEach(i=>d.f[i]=$(i).value);const h=await sha(JSON.stringify(d));save(new Blob([JSON.stringify({...d,sha256:h})],{type:'application/json'}),'postera-proyek.json');msg('Proyek disimpan.')}
+function loadProj(f){const r=new FileReader();r.onload=async()=>{try{const{sha256,...d}=JSON.parse(r.result);if(sha256&&sha256!==await sha(JSON.stringify(d))){msg('Ditolak: isi file proyek sudah berubah (hash tidak cocok).');return}FIELDS.forEach(i=>{if(d.f&&d.f[i]!=null)$(i).value=d.f[i]});$('gr').checked=!!d.gr;$('ft').checked=!!d.ft;off=d.off||{};pz=d.pz&&typeof d.pz.z=='number'?{z:d.pz.z,x:d.pz.x||0,y:d.pz.y||0}:{z:1,x:0,y:0};syncPz();items=d.items||[];uid=d.uid||0;cnt=d.cnt||{};sel='judul';refreshEl();syncCtl();if(TPL[d.tpl])setTpl(d.tpl,true);setSize();msg(sha256?'Proyek dibuka, hash cocok. Unggah ulang gambar dan logo jika perlu.':'Proyek dibuka tanpa pemeriksaan: file tidak memiliki hash.');redraw();commit()}catch(e){msg('File proyek tidak valid.')}};r.readAsText(f)}
 function setSize(){H=$('sz').value=='story'?1600:1273}
 function setTpl(k,quiet){tpl=k;if(!quiet)setCol(k);$('tpls').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.k==k));if(!quiet)redraw()}
 function loadImg(f,cb){if(!f)return;const im=new Image();im.onload=()=>{im._blob=f;idbPut(iid(im),f);cb(im)};im.onerror=()=>msg('File tidak bisa dibaca sebagai gambar.');im.src=URL.createObjectURL(f)}
@@ -458,14 +464,14 @@ PAL.forEach(p=>{const b=document.createElement('button');b.className='pal';b.inn
 FONTS.forEach(f=>$('font').insertAdjacentHTML('beforeend',`<option>${f}</option>`));
 document.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{const f=b.dataset.tf;document.querySelectorAll('[data-tf]').forEach(x=>x.setAttribute('aria-pressed',x==b));$('tpls').querySelectorAll('button').forEach(x=>{const t=TKIND[x.dataset.k]?'txt':'img';x.hidden=f!='all'&&f!=t});thumbs()});
 setCol(tpl);refreshEl();
-['judul','sub','desc','tgl','lok','extra','es','c1','c2','c3','br','ct','sa','bl','gr','ft'].forEach(i=>{$(i).addEventListener('input',()=>{draw();est();cmt()})});
+['judul','sub','desc','tgl','lok','extra','es','c1','c2','c3','br','ct','sa','bl','gr','ft','wm'].forEach(i=>{$(i).addEventListener('input',()=>{draw();est();cmt()})});
 $('font').onchange=()=>{redraw();cmt()};$('sz').onchange=()=>{setSize();redraw();cmt()};
 $('q').oninput=()=>{$('qv').textContent=$('q').value;est();asv()};
 $('file').onchange=e=>loadImg(e.target.files[0],im=>{img=im;pz={z:1,x:0,y:0};syncPz();redraw();commit()});
 $('lfile').onchange=e=>{[...e.target.files].forEach(f=>loadImg(f,addLogo));e.target.value=''};
 $('rm').onclick=()=>{img=null;pz={z:1,x:0,y:0};syncPz();$('file').value='';redraw();commit()};
 $('pz').oninput=()=>setZoom($('pz').value/100);$('pzr').onclick=()=>{pz={z:1,x:0,y:0};syncPz();draw();commit()};
-$('sp').onclick=saveProj;$('lpb').onclick=()=>$('lp').click();$('lp').onchange=e=>{if(e.target.files[0])loadProj(e.target.files[0]);e.target.value=''};
+$('sp').onclick=saveProj;$('share').onclick=()=>out('jpg',true);$('lpb').onclick=()=>$('lp').click();$('lp').onchange=e=>{if(e.target.files[0])loadProj(e.target.files[0]);e.target.value=''};
 document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>out(b.dataset.f));
 Promise.all(FONTS.map(f=>document.fonts.load(`700 40px "${f}"`).catch(()=>0))).then(redraw);
 // Animasi: loop pratinjau + rekam video
@@ -539,12 +545,21 @@ document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)ret
 
 // ---- Simpan otomatis (localStorage untuk status, IndexedDB untuk gambar) ----
 const AK='postera:autosave:v1';let asWarn=false,at=0;
-function autosave(){try{localStorage.setItem(AK,JSON.stringify({v:1,t:Date.now(),s:snapObj(),uid,cnt,q:$('q').value}));$('as').textContent='Tersimpan otomatis pukul '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})+'.'}
- catch(e){$('as').textContent='Simpan otomatis tidak tersedia di browser ini.';if(!asWarn){asWarn=true;msg('Simpan otomatis tidak tersedia di browser ini.')}}}
+// Data simpan otomatis dienkripsi AES-GCM; kunci tidak bisa diekspor dan disimpan di IndexedDB browser ini
+let _key=null,asq=Promise.resolve();
+const getKey=()=>_key||(_key=(async()=>{const d=await new Promise((ok,no)=>{const r=indexedDB.open('postera-key',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+ const req=q=>new Promise((ok,no)=>{q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}),st=m=>d.transaction('k',m).objectStore('k');
+ let k=await req(st('readonly').get('aes'));if(!k){const n=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);try{await req(st('readwrite').add(n,'aes'))}catch(e){}k=await req(st('readonly').get('aes'))}return k})());
+const b64=u=>{let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(t)},ub64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function enc(t){const iv=crypto.getRandomValues(new Uint8Array(12)),c=await crypto.subtle.encrypt({name:'AES-GCM',iv},await getKey(),new TextEncoder().encode(t));return JSON.stringify({v:2,iv:b64(iv),c:b64(new Uint8Array(c))})}
+async function dec(o){return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(o.iv)},await getKey(),ub64(o.c)))}
+function autosave(){const plain=JSON.stringify({v:1,t:Date.now(),s:snapObj(),uid,cnt,q:$('q').value});
+ asq=asq.then(async()=>{localStorage.setItem(AK,await enc(plain));$('as').textContent='Tersimpan otomatis (terenkripsi) pukul '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})+'.'})
+ .catch(e=>{$('as').textContent='Simpan otomatis tidak tersedia di browser ini.';if(!asWarn){asWarn=true;msg('Simpan otomatis tidak tersedia di browser ini.')}})}
 const asv=()=>{clearTimeout(at);at=setTimeout(autosave,500)};
 addEventListener('pagehide',()=>{flush();autosave()});document.addEventListener('visibilitychange',()=>{if(document.hidden){flush();autosave()}});
 async function initAuto(){hist=[snap()];hi=0;updUR();let a=null;
- try{a=JSON.parse(localStorage.getItem(AK)||'null')}catch(e){}
+ try{a=JSON.parse(localStorage.getItem(AK)||'null');if(a&&a.v===2)a=JSON.parse(await dec(a))}catch(e){a=null}
  if(!a||!a.s)return;
  let bl=[];try{bl=await idbAll()}catch(e){}
  await Promise.all(bl.map(([k,b])=>new Promise(ok=>{const im=new Image();im._id=k;im._blob=b;im.onload=()=>{IM[k]=im;ok()};im.onerror=()=>ok();im.src=URL.createObjectURL(b)})));
